@@ -12,19 +12,18 @@ workflows:
       - name: Unpack source archive
         script: |
           set -e
-          if [ -f pubspec.yaml ] && [ -d lib ]; then
-            echo "source tree already present"
-          else
-            test -f "$ZIP_NAME"
-            unzip -q -o "$ZIP_NAME" -d .
-          fi
-          ls -la
-          test -f pubspec.yaml
-          test -f tools/build_ipa.sh
+          rm -rf _src && mkdir -p _src
+          test -f "$ZIP_NAME"
+          unzip -q -o "$ZIP_NAME" -d _src
+          test -f _src/pubspec.yaml
+          test -f _src/tools/build_ipa.sh
+          ls -la _src
       - name: Build unsigned IPA
         script: |
           set -e
+          cd _src
           bash tools/build_ipa.sh
-          ls -lh SodaPulse-unsigned.ipa
+          cp SodaPulse-unsigned.ipa ../SodaPulse-unsigned.ipa
+          ls -lh ../SodaPulse-unsigned.ipa
     artifacts:
       - SodaPulse-unsigned.ipa
