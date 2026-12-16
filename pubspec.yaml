@@ -1,0 +1,24 @@
+name: sodapulse_ios
+description: SodaPulse / Folia music player — iOS rewrite
+publish_to: 'none'
+version: 1.0.5+6
+
+environment:
+  sdk: '>=3.1.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/av3a/
+    - assets/folia_web/
+    - assets/folia_web/assets/
+    - assets/folia_web/assets/folium-icons/
