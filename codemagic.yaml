@@ -16,14 +16,71 @@ workflows:
           test -f "$ZIP_NAME"
           unzip -q -o "$ZIP_NAME" -d _src
           test -f _src/pubspec.yaml
-          test -f _src/tools/build_ipa.sh
+          test -f _src/ios_overlay/Runner/AppDelegate.swift
           ls -la _src
+
+      - name: Prepare iOS project
+        script: |
+          set -e
+          cd _src
+          flutter --version
+          xcodebuild -version
+
+          # Generate the iOS platform project in a temp dir so our lib/ is never touched.
+          rm -rf /tmp/gen
+          flutter create --platforms=ios --org com.sodapulse --project-name sodapulse_ios /tmp/gen
+          rm -rf ios
+          cp -R /tmp/gen/ios ./ios
+
+          cp ios_overlay/Runner/AppDelegate.swift ios/Runner/AppDelegate.swift
+
+          PLIST=ios/Runner/Info.plist
+          PB=/usr/libexec/PlistBuddy
+          $PB -c "Set :CFBundleDisplayName SodaPulse" "$PLIST" 2>/dev/null || $PB -c "Add :CFBundleDisplayName string SodaPulse" "$PLIST"
+          $PB -c "Delete :UIBackgroundModes" "$PLIST" 2>/dev/null || true
+          $PB -c "Add :UIBackgroundModes array" "$PLIST"
+          $PB -c "Add :UIBackgroundModes:0 string audio" "$PLIST"
+          $PB -c "Add :UIFileSharingEnabled bool true" "$PLIST" 2>/dev/null || $PB -c "Set :UIFileSharingEnabled true" "$PLIST"
+          $PB -c "Add :LSSupportsOpeningDocumentsInPlace bool true" "$PLIST" 2>/dev/null || $PB -c "Set :LSSupportsOpeningDocumentsInPlace true" "$PLIST"
+          $PB -c "Add :NSAppleMusicUsageDescription string Local music playback in SodaPulse" "$PLIST" 2>/dev/null || true
+          $PB -c "Add :NSMicrophoneUsageDescription string Audio spectrum visualisation" "$PLIST" 2>/dev/null || true
+          $PB -c "Print :UIBackgroundModes" "$PLIST"
+
+          python3 tools/patch_pbx.py
+          grep -q "SodaAudioEngine" ios/Runner/AppDelegate.swift
+          echo "AppDelegate.swift OK ($(wc -l < ios/Runner/AppDelegate.swift) lines)"
+
+          flutter pub get
+
+      - name: Analyze (non fatal)
+        script: |
+          set +e
+          cd _src
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          echo "analyze exit=$? (non fatal)"
+          exit 0
+
       - name: Build unsigned IPA
         script: |
           set -e
           cd _src
-          bash tools/build_ipa.sh
+          flutter build ios --release --no-codesign
+
+          APP=build/ios/iphoneos/Runner.app
+          test -d "$APP"
+          rm -rf Payload && mkdir -p Payload
+          cp -R "$APP" Payload/Runner.app
+          rm -rf Payload/Runner.app/_CodeSignature
+          rm -f SodaPulse-unsigned.ipa
+          zip -qr -9 SodaPulse-unsigned.ipa Payload
           cp SodaPulse-unsigned.ipa ../SodaPulse-unsigned.ipa
           ls -lh ../SodaPulse-unsigned.ipa
+
+          PB=/usr/libexec/PlistBuddy
+          $PB -c "Print :CFBundleIdentifier" Payload/Runner.app/Info.plist
+          $PB -c "Print :CFBundleShortVersionString" Payload/Runner.app/Info.plist
+          $PB -c "Print :UIBackgroundModes" Payload/Runner.app/Info.plist
+          echo "IPA ready"
+
     artifacts:
       - SodaPulse-unsigned.ipa
