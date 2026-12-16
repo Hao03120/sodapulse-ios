@@ -1,0 +1,47 @@
+name: Expand source archive
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: write
+
+jobs:
+  expand:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip archive into repo root
+        run: |
+          set -e
+          if [ -f pubspec.yaml ] && [ -d lib ]; then
+            echo "source tree already expanded"
+            exit 0
+          fi
+          ZIP=$(ls *.zip 2>/dev/null | head -1 || true)
+          if [ -z "$ZIP" ]; then
+            echo "no zip found"
+            exit 0
+          fi
+          echo "expanding $ZIP"
+          unzip -q -o "$ZIP" -d .
+          test -f pubspec.yaml
+          test -f tools/build_ipa.sh
+          ls -la
+
+      - name: Commit expanded tree
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "Expand SodaPulse iOS source tree"
+            git push
+          fi
